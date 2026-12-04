@@ -1,0 +1,64 @@
+import xarray as xr
+import matplotlib.patheffects as pe
+import matplotlib.pyplot as plt
+from matplotlib.colors import LogNorm
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+
+DAYS = ["2012-12-15", "2012-12-16"]
+EXTENT = [-21, -15.7, 14, 24]
+
+ROOT = "/home/etienne/database/IPEO26"
+ds = xr.open_dataset(f"{ROOT}/IPEO26_CHL_SST_4km.nc")
+
+CITIES = {
+    "Dakhla":      (-15.93, 23.68),
+    "Nouadhibou":  (-17.03, 20.93),
+    "Nouakchott":  (-15.98, 18.09),
+    "Saint-Louis": (-16.49, 16.02),
+    "Dakar":       (-17.45, 14.69),
+}
+
+# one SST scale across both days so they can be compared
+sst_days = [ds.SST.sel(time=d).squeeze() for d in DAYS]
+svmin = min(float(a.min()) for a in sst_days)
+svmax = max(float(a.max()) for a in sst_days)
+
+proj = ccrs.PlateCarree()
+fig, axes = plt.subplots(1, 4, figsize=(16, 6),
+                         subplot_kw={"projection": proj},
+                         constrained_layout=True)
+
+for k, day in enumerate(DAYS):
+    m_chl = axes[k].pcolormesh(ds.longitude, ds.latitude,
+                               ds.CHL.sel(time=day).squeeze(), transform=proj,
+                               norm=LogNorm(vmin=0.05, vmax=20), cmap="viridis")
+    axes[k].set_title(f"{'ab'[k]}) Chl-a ({day})", fontsize=10)
+
+    m_sst = axes[k + 2].pcolormesh(ds.longitude, ds.latitude,
+                                   ds.SST.sel(time=day).squeeze(), transform=proj,
+                                   vmin=svmin, vmax=svmax, cmap="inferno")
+    axes[k + 2].set_title(f"{'cd'[k]}) SST ({day})", fontsize=10)
+
+for i, ax in enumerate(axes):
+    ax.set_extent(EXTENT, crs=proj)
+    ax.add_feature(cfeature.LAND.with_scale("10m"), facecolor="0.85", zorder=2)
+    ax.add_feature(cfeature.COASTLINE.with_scale("10m"), linewidth=0.6, zorder=3)
+    gl = ax.gridlines(draw_labels=True, linewidth=0.3, color="0.5", alpha=0.5)
+    gl.top_labels = gl.right_labels = False
+    gl.left_labels = (i == 0)
+
+    for name, (lon, lat) in CITIES.items():
+        ax.plot(lon, lat, marker="o", markersize=4, color="white",
+                markeredgecolor="black", markeredgewidth=0.7,
+                transform=proj, zorder=4)
+        ax.text(lon + 0.15, lat, name, fontsize=6, va="center",
+                transform=proj, zorder=4,
+                path_effects=[pe.withStroke(linewidth=2, foreground="white")])
+
+fig.colorbar(m_chl, ax=axes[:2], shrink=0.7, pad=0.02,
+             label="Chl-a  [mg m$^{-3}$]")
+fig.colorbar(m_sst, ax=axes[2:], shrink=0.7, pad=0.02,
+             label="SST  [°C]")
+
+fig.savefig("CHLA_SST_CaboVerde.png", dpi=150, bbox_inches="tight")

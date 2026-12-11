@@ -1,43 +1,117 @@
+
 import torch
-import torch.nn.functional as F
 
 
 def training_step(batch, model, optimizer, device="cuda"):
 
     model.train()
-
-    # Reset gradients
     optimizer.zero_grad()
 
-    # Retrieve inputs, target and loss mask
     x = batch["X"].to(device)
     y = batch["y"].to(device)
     loss_mask = batch["loss_mask"].to(device)
 
-    # Move model to device
-    model = model.to(device)
-
-    # Forward pass
     y_hat = model(x)
 
-    # Calculate squared error for each pixel
+    # Squared error
     squared_error = (y_hat - y) ** 2
 
-    # Keep only artificially masked pixels
+    # Calculate loss only on artificially masked pixels
     masked_error = squared_error * loss_mask
 
-    # Calculate mean loss over masked pixels only
     number_of_masked_pixels = loss_mask.sum()
 
     if number_of_masked_pixels == 0:
-        raise ValueError("No artificially masked pixels in this batch.")
+        raise ValueError("No artificially masked pixels in this batch")
 
     loss = masked_error.sum() / number_of_masked_pixels
 
     # Backpropagation
     loss.backward()
-
-    # Update model parameters
     optimizer.step()
 
     return loss.item()
+
+
+def train_one_epoch(model, train_loader, optimizer, device):
+
+    model.train()
+
+    total_loss = 0.0
+    total_masked_pixels = 0
+
+    for batch in train_loader:
+
+        x = batch["X"].to(device)
+        y = batch["y"].to(device)
+        loss_mask = batch["loss_mask"].to(device)
+
+        optimizer.zero_grad()
+
+        y_hat = model(x)
+
+        squared_error = (y_hat - y) ** 2
+        masked_error = squared_error * loss_mask
+
+        number_of_masked_pixels = loss_mask.sum()
+
+        if number_of_masked_pixels == 0:
+            continue
+
+        loss = masked_error.sum() / number_of_masked_pixels
+
+        loss.backward()
+        optimizer.step()
+
+        # Accumulate error over all masked pixels
+        total_loss += masked_error.detach().sum().item()
+        total_masked_pixels += number_of_masked_pixels.item()
+
+    if total_masked_pixels == 0:
+        raise ValueError("No masked pixels found during training")
+
+    epoch_loss = total_loss / total_masked_pixels
+
+    return epoch_loss
+
+
+def validate_one_epoch(model, val_loader, device):
+
+    model.eval()
+
+    total_squared_error = 0.0
+    total_absolute_error = 0.0
+    total_masked_pixels = 0
+
+    with torch.no_grad():
+
+        for batch in val_loader:
+
+            x = batch["X"].to(device)
+            y = batch["y"].to(device)
+            loss_mask = batch["loss_mask"].to(device)
+
+            # Prediction
+            y_hat = model(x)
+
+            # Errors
+            squared_error = (y_hat - y) ** 2
+            absolute_error = torch.abs(y_hat - y)
+
+            # Apply artificial mask
+            total_squared_error += (squared_error * loss_mask).sum().item()
+
+            total_absolute_error += (absolute_error * loss_mask).sum().item()
+
+            total_masked_pixels += loss_mask.sum().item()
+
+    if total_masked_pixels == 0:
+        raise ValueError("No masked pixels found during validation.")
+
+    # Calculate metrics
+    val_mse = total_squared_error / total_masked_pixels
+    val_rmse = val_mse ** 0.5
+    val_mae = total_absolute_error / total_masked_pixels
+
+    return val_mse, val_rmse, val_mae
+

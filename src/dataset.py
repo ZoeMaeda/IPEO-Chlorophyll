@@ -55,11 +55,7 @@ class ChlDataset(Dataset):
         donor_mask = self.all_masks[donor_index].astype(bool)
 
         # Artificially mask the target CHL image
-        masked_sample = artificial_masking(
-            chl_target,
-            original_mask,
-            donor_mask
-        )
+        masked_sample = artificial_masking(chl_target, original_mask, donor_mask)
 
         # Replace the central CHL image with its artificially masked version
         chl_window[central_position] = masked_sample["chl_input"]
@@ -77,10 +73,7 @@ class ChlDataset(Dataset):
 
         # Concatenate the 9 input channels:
         # 7 CHL images + 1 central mask + 1 central SST image
-        X = np.concatenate(
-            [chl_window, input_mask, sst_target],
-            axis=0
-        )
+        X = np.concatenate([chl_window, input_mask, sst_target],axis=0)
 
         # Target CHL image
         y = masked_sample["target"][None, :, :].astype(np.float32)
@@ -88,9 +81,7 @@ class ChlDataset(Dataset):
         # Loss mask: pixels to reconstruct
         loss_mask = masked_sample["loss_mask"][None, :, :].astype(np.float32)
 
-        return {
-            "X": torch.from_numpy(X),
+        return {"X": torch.from_numpy(X),
             "y": torch.from_numpy(y),
             "loss_mask": torch.from_numpy(loss_mask),
-            "target_index": target_index
-        }
+            "target_index": target_index}

@@ -174,3 +174,46 @@ def plot_test_reconstruction(original, masked, reconstruction,
 
     fig.savefig(save_path, dpi=300, bbox_inches="tight")
     plt.show()
+
+def plot_chl_perpixel(ds, doys, save_path=None):
+    """Plot Per-Pixel Day_of_year climatology maps for selected dates.
+
+    Args:
+        ds (xarray.Dataset): Dataset containing Per-pixel day of year average of CHL, latitude, and longitude.
+        doys (list[str]): Day-of-year to plot(e.g., [35,63]).
+        save_path (str | Path, optional): Path to save the figure. If None, the
+            figure is not saved. Defaults to None.
+
+    Returns:
+        tuple[matplotlib.figure.Figure, np.ndarray]: Created figure and array of map axes.
+    """
+    n = len(doys) #number of days
+    CHL_days = [ds.isel(day_of_year=d).squeeze() for d in doys]
+    svmin = min(float(a.min()) for a in CHL_days)
+    svmax = max(float(a.max()) for a in CHL_days)
+
+    fig, axes = plt.subplots(
+        1, n, figsize=(4 * n, 6),
+        subplot_kw={"projection": PROJ},
+        constrained_layout=True,
+    )
+
+    labels = "abcdefghijklmnopqrstuvwxyz"
+    for k, d in enumerate(doys):
+        m_chl = axes[k].pcolormesh(
+            ds.longitude, ds.latitude, ds.isel(day_of_year=d).squeeze(),
+            transform=PROJ, norm=LogNorm(vmin=0.05, vmax=20), cmap="viridis"
+        )
+        axes[k].set_title(f"{labels[k]}) Chl-a ({d})", fontsize=10)
+
+    for i, ax in enumerate(axes):
+        style_map_axis(ax, show_left_labels=(i == 0))
+
+    fig.colorbar(m_chl, ax=axes[:n], shrink=0.7, pad=0.02, label="Chl-a [mg m$^{-3}$]")
+
+    if save_path is not None:
+        save_path = Path(save_path)
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
+
+    return fig, axes

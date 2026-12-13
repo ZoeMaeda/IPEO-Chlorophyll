@@ -11,7 +11,7 @@ EXTENT = [-21, -15.7, 14, 24]
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ds = xr.open_dataset(os.path.join(ROOT, "IPEO26_CHL_SST_4km.nc"))
+ds = xr.open_dataset(os.path.join(ROOT, "IPEO26_CHL_SST_4km.nc")) # ??
 
 CITIES = {
     "Dakhla":      (-15.93, 23.68),
@@ -207,7 +207,21 @@ def plot_chl_perpixel(ds, doys, save_path=None):
         axes[k].set_title(f"{labels[k]}) Chl-a ({d})", fontsize=10)
 
     for i, ax in enumerate(axes):
-        style_map_axis(ax, show_left_labels=(i == 0))
+        ax.set_extent(EXTENT, crs=PROJ)
+        ax.add_feature(cfeature.LAND.with_scale("10m"), facecolor="0.85", zorder=2)
+        ax.add_feature(cfeature.COASTLINE.with_scale("10m"), linewidth=0.6, zorder=3)
+
+        gl = ax.gridlines(draw_labels=True, linewidth=0.3, color="0.5", alpha=0.5)
+        gl.top_labels = gl.right_labels = False
+        gl.left_labels = (i == 0)
+
+        for name, (lon, lat) in CITIES.items():
+            ax.plot(lon, lat, marker="o", markersize=4, color="white",
+                    markeredgecolor="black", markeredgewidth=0.7,
+                    transform=PROJ, zorder=4)
+            ax.text(lon + 0.15, lat, name, fontsize=6, va="center",
+                    transform=PROJ, zorder=4,
+                    path_effects=[pe.withStroke(linewidth=2, foreground="white")])
 
     fig.colorbar(m_chl, ax=axes[:n], shrink=0.7, pad=0.02, label="Chl-a [mg m$^{-3}$]")
 

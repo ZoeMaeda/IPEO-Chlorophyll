@@ -1,102 +1,272 @@
-import xarray as xr
-import matplotlib.patheffects as pe
-import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
-import cartopy.crs as ccrs
-import cartopy.feature as cfeature
-
-DAYS = ["2012-12-15", "2012-12-16"]
-EXTENT = [-21, -15.7, 14, 24]
 
 import os
+from datetime import datetime
+from pathlib import Path
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ds = xr.open_dataset(os.path.join(ROOT, "IPEO26_CHL_SST_4km.nc")) # ??
-
-CITIES = {
-    "Dakhla":      (-15.93, 23.68),
-    "Nouadhibou":  (-17.03, 20.93),
-    "Nouakchott":  (-15.98, 18.09),
-    "Saint-Louis": (-16.49, 16.02),
-    "Dakar":       (-17.45, 14.69),
-}
-
-# one SST scale across both days so they can be compared
-sst_days = [ds.SST.sel(time=d).squeeze() for d in DAYS]
-svmin = min(float(a.min()) for a in sst_days)
-svmax = max(float(a.max()) for a in sst_days)
-
-proj = ccrs.PlateCarree()
-fig, axes = plt.subplots(1, 4, figsize=(16, 6),
-                         subplot_kw={"projection": proj},
-                         constrained_layout=True)
-
-for k, day in enumerate(DAYS):
-    m_chl = axes[k].pcolormesh(ds.longitude, ds.latitude,
-                               ds.CHL.sel(time=day).squeeze(), transform=proj,
-                               norm=LogNorm(vmin=0.05, vmax=20), cmap="viridis")
-    axes[k].set_title(f"{'ab'[k]}) Chl-a ({day})", fontsize=10)
-
-    m_sst = axes[k + 2].pcolormesh(ds.longitude, ds.latitude,
-                                   ds.SST.sel(time=day).squeeze(), transform=proj,
-                                   vmin=svmin, vmax=svmax, cmap="inferno")
-    axes[k + 2].set_title(f"{'cd'[k]}) SST ({day})", fontsize=10)
-
-for i, ax in enumerate(axes):
-    ax.set_extent(EXTENT, crs=proj)
-    ax.add_feature(cfeature.LAND.with_scale("10m"), facecolor="0.85", zorder=2)
-    ax.add_feature(cfeature.COASTLINE.with_scale("10m"), linewidth=0.6, zorder=3)
-    gl = ax.gridlines(draw_labels=True, linewidth=0.3, color="0.5", alpha=0.5)
-    gl.top_labels = gl.right_labels = False
-    gl.left_labels = (i == 0)
-
-    for name, (lon, lat) in CITIES.items():
-        ax.plot(lon, lat, marker="o", markersize=4, color="white",
-                markeredgecolor="black", markeredgewidth=0.7,
-                transform=proj, zorder=4)
-        ax.text(lon + 0.15, lat, name, fontsize=6, va="center",
-                transform=proj, zorder=4,
-                path_effects=[pe.withStroke(linewidth=2, foreground="white")])
-
-fig.colorbar(m_chl, ax=axes[:2], shrink=0.7, pad=0.02,
-             label="Chl-a  [mg m$^{-3}$]")
-fig.colorbar(m_sst, ax=axes[2:], shrink=0.7, pad=0.02,
-             label="SST  [°C]")
-
-fig.savefig("CHLA_SST_CaboVerde.png", dpi=150, bbox_inches="tight")
-
-
+import numpy as np
+import xarray as xr
 import matplotlib.pyplot as plt
 import matplotlib.patheffects as pe
+
 from matplotlib.colors import LogNorm
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 
 
-def plot_test_reconstruction(original, masked, reconstruction,
-                             longitude, latitude, day,
-                             save_path="test_reconstruction.png"):
+# ============================================================
+# GENERAL SETTINGS
+# ============================================================
 
-    EXTENT = [-21, -15.7, 14, 24]
+EXTENT = [-21, -15.7, 14, 24]
+PROJ = ccrs.PlateCarree()
 
-    CITIES = {
-        "Dakhla": (-15.93, 23.68),
-        "Nouadhibou": (-17.03, 20.93),
-        "Nouakchott": (-15.98, 18.09),
-        "Saint-Louis": (-16.49, 16.02),
-        "Dakar": (-17.45, 14.69),
-    }
+CITIES = {
+    "Dakhla": (-15.93, 23.68),
+    "Nouadhibou": (-17.03, 20.93),
+    "Nouakchott": (-15.98, 18.09),
+    "Saint-Louis": (-16.49, 16.02),
+    "Dakar": (-17.45, 14.69),
+}
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_PATH = os.path.join(ROOT, "IPEO26_CHL_SST_4km.nc")
+
+
+# ============================================================
+# MAP STYLING
+# ============================================================
+
+def style_map_axis(ax, show_left_labels=True):
+    """
+    Apply a common style to a Cartopy map axis.
+
+    Parameters
+    ----------
+    ax : matplotlib axis
+        Cartopy map axis.
+    show_left_labels : bool
+        Whether to display latitude labels on the left.
+    """
+
+    proj = ccrs.PlateCarree()
+
+    ax.set_extent(EXTENT, crs=proj)
+
+    ax.add_feature(
+        cfeature.LAND.with_scale("10m"),
+        facecolor="0.85",
+        zorder=2
+    )
+
+    ax.add_feature(
+        cfeature.COASTLINE.with_scale("10m"),
+        linewidth=0.6,
+        zorder=3
+    )
+
+    gl = ax.gridlines(
+        draw_labels=True,
+        linewidth=0.3,
+        color="0.5",
+        alpha=0.5
+    )
+
+    gl.top_labels = False
+    gl.right_labels = False
+    gl.left_labels = show_left_labels
+
+    for name, (lon, lat) in CITIES.items():
+
+        ax.plot(
+            lon,
+            lat,
+            marker="o",
+            markersize=4,
+            color="white",
+            markeredgecolor="black",
+            markeredgewidth=0.7,
+            transform=proj,
+            zorder=4
+        )
+
+        ax.text(
+            lon + 0.15,
+            lat,
+            name,
+            fontsize=6,
+            va="center",
+            transform=proj,
+            zorder=4,
+            path_effects=[
+                pe.withStroke(linewidth=2, foreground="white")
+            ]
+        )
+
+
+# ============================================================
+# CHLOROPHYLL AND SST VISUALIZATION
+# ============================================================
+
+def plot_chl_sst_days(ds, days, save_path=None):
+    """
+    Plot chlorophyll-a and SST maps for selected days.
+
+    Parameters
+    ----------
+    ds : xarray.Dataset
+        Dataset containing CHL and SST.
+    days : list
+        Dates to visualize.
+    save_path : str, optional
+        Path to save the figure.
+    """
+
+    n_days = len(days)
+
+    if n_days == 0:
+        raise ValueError("At least one day must be provided.")
+
+    # SST scale shared across all selected days
+    sst_days = [
+        ds.SST.sel(time=day).squeeze()
+        for day in days
+    ]
+
+    svmin = min(float(a.min()) for a in sst_days)
+    svmax = max(float(a.max()) for a in sst_days)
 
     proj = ccrs.PlateCarree()
 
     fig, axes = plt.subplots(
-        1, 3,
+        2,
+        n_days,
+        figsize=(5 * n_days, 10),
+        subplot_kw={"projection": proj},
+        constrained_layout=True,
+        squeeze=False
+    )
+
+    for k, day in enumerate(days):
+
+        # Chlorophyll-a
+        m_chl = axes[0, k].pcolormesh(
+            ds.longitude,
+            ds.latitude,
+            ds.CHL.sel(time=day).squeeze(),
+            transform=proj,
+            norm=LogNorm(vmin=0.05, vmax=20),
+            cmap="viridis"
+        )
+
+        axes[0, k].set_title(
+            f"Chl-a ({day})",
+            fontsize=10
+        )
+
+        # SST
+        m_sst = axes[1, k].pcolormesh(
+            ds.longitude,
+            ds.latitude,
+            sst_days[k],
+            transform=proj,
+            vmin=svmin,
+            vmax=svmax,
+            cmap="inferno"
+        )
+
+        axes[1, k].set_title(
+            f"SST ({day})",
+            fontsize=10
+        )
+
+        # Common map styling
+        style_map_axis(
+            axes[0, k],
+            show_left_labels=(k == 0)
+        )
+
+        style_map_axis(
+            axes[1, k],
+            show_left_labels=(k == 0)
+        )
+
+    # Chlorophyll colorbar
+    fig.colorbar(
+        m_chl,
+        ax=axes[0, :].tolist(),
+        shrink=0.7,
+        pad=0.02,
+        label="Chl-a [mg m$^{-3}$]"
+    )
+
+    # SST colorbar
+    fig.colorbar(
+        m_sst,
+        ax=axes[1, :].tolist(),
+        shrink=0.7,
+        pad=0.02,
+        label="SST [°C]"
+    )
+
+    if save_path is not None:
+        fig.savefig(
+            save_path,
+            dpi=150,
+            bbox_inches="tight"
+        )
+
+    plt.show()
+
+
+# ============================================================
+# U-NET RECONSTRUCTION VISUALIZATION
+# ============================================================
+
+def plot_test_reconstruction(
+    original,
+    masked,
+    reconstruction,
+    longitude,
+    latitude,
+    day,
+    save_path="test_reconstruction.png"
+):
+    """
+    Compare original CHL, masked CHL and U-Net reconstruction.
+
+    Parameters
+    ----------
+    original : numpy.ndarray
+        Original CHL map (mg/m3).
+    masked : numpy.ndarray
+        CHL map with hidden pixels removed.
+    reconstruction : numpy.ndarray
+        Reconstructed CHL map (mg/m3).
+    longitude : numpy.ndarray
+        Longitude coordinates.
+    latitude : numpy.ndarray
+        Latitude coordinates.
+    day : str
+        Date or description of the image.
+    save_path : str
+        Output figure path.
+    """
+
+    proj = ccrs.PlateCarree()
+
+    fig, axes = plt.subplots(
+        1,
+        3,
         figsize=(15, 6),
         subplot_kw={"projection": proj},
         constrained_layout=True
     )
 
-    images = [original, masked, reconstruction]
+    images = [
+        original,
+        masked,
+        reconstruction
+    ]
 
     titles = [
         f"a) Original CHL ({day})",
@@ -115,55 +285,17 @@ def plot_test_reconstruction(original, masked, reconstruction,
             cmap="viridis"
         )
 
-        ax.set_title(titles[i], fontsize=10)
-        ax.set_extent(EXTENT, crs=proj)
-
-        ax.add_feature(
-            cfeature.LAND.with_scale("10m"),
-            facecolor="0.85",
-            zorder=2
+        ax.set_title(
+            titles[i],
+            fontsize=10
         )
 
-        ax.add_feature(
-            cfeature.COASTLINE.with_scale("10m"),
-            linewidth=0.6,
-            zorder=3
+        style_map_axis(
+            ax,
+            show_left_labels=(i == 0)
         )
 
-        gl = ax.gridlines(
-            draw_labels=True,
-            linewidth=0.3,
-            color="0.5",
-            alpha=0.5
-        )
-
-        gl.top_labels = False
-        gl.right_labels = False
-        gl.left_labels = (i == 0)
-
-        for name, (lon, lat) in CITIES.items():
-
-            ax.plot(
-                lon, lat,
-                marker="o",
-                markersize=4,
-                color="white",
-                markeredgecolor="black",
-                transform=proj,
-                zorder=4
-            )
-
-            ax.text(
-                lon + 0.15, lat, name,
-                fontsize=6,
-                va="center",
-                transform=proj,
-                zorder=4,
-                path_effects=[
-                    pe.withStroke(linewidth=2, foreground="white")
-                ]
-            )
-
+    # Shared colorbar
     fig.colorbar(
         im,
         ax=axes,
@@ -171,6 +303,7 @@ def plot_test_reconstruction(original, masked, reconstruction,
         pad=0.02,
         label="Chlorophyll-a [mg m$^{-3}$]"
     )
+
 
     fig.savefig(save_path, dpi=300, bbox_inches="tight")
     plt.show()
@@ -286,3 +419,4 @@ def plot_chl_spatial_interp(ds, dates, save_path=None):
 
     return fig, axes
     
+

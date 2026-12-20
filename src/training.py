@@ -115,3 +115,26 @@ def validate_one_epoch(model, val_loader, device):
 
     return val_mse, val_rmse, val_mae
 
+
+
+def train_model(model, train_loader, val_loader, optimizer, device, num_epochs):
+   
+    history = {"train_mse": [],"val_mse": []}
+
+    for epoch in range(num_epochs):
+
+        # Training
+        train_mse = train_one_epoch(model, train_loader, optimizer, device)
+
+        # Validation
+        val_mse, _, _ = validate_one_epoch(model, val_loader, device)
+
+        history["train_mse"].append(train_mse)
+        history["val_mse"].append(val_mse)
+
+        print(f"Epoch [{epoch+1}/{num_epochs}] "
+            f"Train MSE: {train_mse:.4f} | "
+            f"Validation MSE: {val_mse:.4f}")
+
+    return history
+

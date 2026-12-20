@@ -304,9 +304,12 @@ def plot_test_reconstruction(
         label="Chlorophyll-a [mg m$^{-3}$]"
     )
 
+    if save_path is not None:
+        fig.savefig(save_path, dpi=300, bbox_inches="tight")
 
-    fig.savefig(save_path, dpi=300, bbox_inches="tight")
     plt.show()
+
+
 
 def plot_chl_pp_doy(ds, dates, save_path=None):
     """Plot Per-Pixel Day_of_year climatology maps for selected dates.
@@ -420,3 +423,69 @@ def plot_chl_spatial_interp(ds, dates, save_path=None):
     return fig, axes
     
 
+
+import numpy as np
+
+
+def visualise_test_sample(
+    idx,
+    results,
+    test_dataset,
+    stats,
+    longitude,
+    latitude,
+    input_setup="chl_sst",
+    day=None,
+    save_path=None
+):
+
+    prediction = results["predictions"][idx, 0].numpy()
+    target = results["targets"][idx, 0].numpy()
+    loss_mask = results["masks"][idx, 0].numpy().astype(bool)
+
+    test_sample = test_dataset[idx]
+
+    # Recover the original CHL validity mask
+    if input_setup in ["chl_sst", "chl"]:
+        input_mask = test_sample["X"][7].numpy() > 0.5
+        original_mask = input_mask | loss_mask
+
+    elif input_setup == "sst":
+        # SST-only model does not receive a CHL input mask
+        original_mask = loss_mask
+
+    else:
+        raise ValueError("Unknown input_setup")
+
+    # Inverse standardisation and log transformation
+    chl_mean = stats["chl_mean"]
+    chl_std = stats["chl_std"]
+
+    original_chl = 10 ** (target * chl_std + chl_mean)
+    predicted_chl = 10 ** (prediction * chl_std + chl_mean)
+
+    # Original observations
+    original_map = original_chl.copy()
+    original_map[~original_mask] = np.nan
+
+    # Reconstructed map
+    full_reconstruction = original_chl.copy()
+    full_reconstruction[~original_mask] = predicted_chl[~original_mask]
+
+    # Available CHL observations after artificial masking
+    if input_setup in ["chl_sst", "chl"]:
+        masked_map = original_chl.copy()
+        masked_map[~input_mask] = np.nan
+    else:
+        # No CHL observations are provided to the SST-only model
+        masked_map = np.full_like(original_chl, np.nan)
+
+    plot_test_reconstruction(
+        original=original_map,
+        masked=masked_map,
+        reconstruction=full_reconstruction,
+        longitude=longitude,
+        latitude=latitude,
+        day=day or f"Test sample {idx}",
+        save_path=save_path
+    )

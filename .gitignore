@@ -1,4 +1,26 @@
-.ipynb_checkpoints/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+.ipynb_checkpoints/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Data
+*.nc
+*.nc4
+*.zip
+
+# Trained models
+*.pth
+*.pt
+*.ckpt
+
+# Generated figures
+*.png
+
+# Temporary files
+*.log
 .DS_Store

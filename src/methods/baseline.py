@@ -5,7 +5,7 @@ from scipy.interpolate import griddata
 ocean_mask = ds.CHL.notnull().any(dim="time")
 land_mask = ~ocean_mask
 
-def perpixel_doy (ds):
+def perpixel_doy(ds):
     """Calulate results of Per-Pixel Day-of-Year Climatology.
 
     Args:
@@ -14,14 +14,14 @@ def perpixel_doy (ds):
     Returns:
         xarray.Dataset: Dataset containing Per-Pixel Day-of-Year CHL, latitude, and longitude.
     """
-    return ds.CHL.where(ds.time.dt.year <2020).groupby("time.day_of_year").mean("time",skipna= True)
+    with xr.set_options(use_flox=False, use_numbagg=False):
+        return 10**(np.log10(ds.CHL).where(ds.time.dt.year <2020).groupby(ds.time.dt.strftime("%m-%d")).mean("time",skipna= True))
 
-def spatial_interpolation_one_day (ds, day, ocean_mask, method):  
+def spatial_interpolation_one_day (ds, ocean_mask, method):  
     """Calulate CHL concentration with spatial intepolation.
 
     Args:
-        ds (xarray.Dataset): Dataset containing CHL, SST, latitude, and longitude.
-        day (str): Date to interpolate (e.g., "2018-07-01", "2018-07-02").
+        ds (xarray.Dataset): Dataset containing CHL for latitude, and longitude for only one day.
         ocean_mask (array): mask of the ocean
         method (str): Method by which interpolation is calculated
         
@@ -29,7 +29,7 @@ def spatial_interpolation_one_day (ds, day, ocean_mask, method):
         xarray.Dataset: Dataset containing spatial interpolation CHL with dimension latitude and longitude.
     """
     
-    ds_log10 = np.log10(ds.CHL.where(ds.CHL != 0).sel(time=day))
+    ds_log10 = np.log10(ds.where(ds != 0))
     lat = ds_log10['latitude'].values
     lon = ds_log10['longitude'].values
     LON, LAT = np.meshgrid(lon, lat)
@@ -56,20 +56,21 @@ def spatial_interpolation_one_day (ds, day, ocean_mask, method):
     return ds_log10.copy(data=10**filled)
 
 
-def spacial_interpolation (ds, ocean_mask,  days=None, method="linear"):
+def spacial_interpolation (ds,  days=None, method="linear"):
     """Calulate CHL concentration with spatial intepolation for dates .
 
     Args:
         ds (xarray.Dataset): Dataset containing CHL, SST, latitude, and longitude.
-        ocean_mask (array): mask of the ocean
         method (str): Method by which interpolation is calculated
         
     Returns:
         xarray.Dataset: Dataset containing spatial interpolation CHL with dimension latitude, longitude and time.
     """
+    ocean_mask = ds.CHL.notnull().any(dim="time")
+    
     if days is None:
         days = ds.time.values
-    filled = [spatial_interpolation_one_day(ds,day,ocean_mask,method) for day in days]
+    filled = [spatial_interpolation_one_day(ds.CHL.sel(time=day),ocean_mask,method) for day in days]
 
     return xr.concat(filled, dim="time").rename("CHL_interp")
     

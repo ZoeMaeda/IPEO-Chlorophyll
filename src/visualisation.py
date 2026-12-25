@@ -309,7 +309,9 @@ def plot_test_reconstruction(
 
     plt.show()
 
-
+# ============================================================
+# PER-PIXEL DAY-OF-YEAR CLIMATOLOGY VISUALIZATION
+# ============================================================
 
 def plot_chl_pp_doy(ds, dates, save_path=None):
     """Plot Per-Pixel Day_of_year climatology maps for selected dates.
@@ -367,6 +369,10 @@ def plot_chl_pp_doy(ds, dates, save_path=None):
 
     return fig, axes
 
+# ============================================================
+# SPATIAL INTERPRETATION VISUALIZATION
+# ============================================================
+    
 def plot_chl_spatial_interp(ds, dates, save_path=None):
     """Plot spatial interpolation maps for selected dates.
 
